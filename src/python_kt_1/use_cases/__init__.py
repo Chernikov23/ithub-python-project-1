@@ -1,4 +1,3 @@
+from .stats import stats, _get_symbols_stats, _get_tokens_stats, _get_pos_stats
 from .search import search
-from .stats import stats
-from .top_words import top_words
-from .word_cloud import word_cloud
+from .top_words import get_top_words

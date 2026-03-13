@@ -1,0 +1,20 @@
+{
+    "alphas": {
+        "quantity": 5293
+    },
+    "digits": {
+        "quantity": 0
+    },
+    "spaces": {
+        "quantity": 1099
+    },
+    "punctuation": {
+        "quantity": 214
+    },
+    "paragraphs": 22,
+    "sentences": 121,
+    "words": 1067,
+    "paragraphs_count": 22,
+    "sentences_count": 121,
+    "words_count": 1067
+}

@@ -1,140 +1,58 @@
-import pathlib
-from time import localtime, strftime
-from typing import Literal, Annotated
-
 import typer
-
-import python_kt_1.use_cases as use_cases
-from .parse_params import get_files_from_path_arguments
+import json
+import pathlib
+import sys
+from python_kt_1 import use_cases
+from .renderer import render_stats
 
 app = typer.Typer()
 
-
-@app.command()
-def stats(
-    input: Annotated[
-        pathlib.Path,
-        typer.Argument(
-            help="Путь к файлу для анализа", exists=True, readable=True, file_okay=True
-        ),
-    ],
-    output: Annotated[
-        pathlib.Path | None,
-        typer.Option(
-            "--output", "-o", help="Путь к файлу для сохранения отчета", writable=True
-        ),
-    ] = None,
-    pos: Annotated[
-        bool, typer.Option(help="Добавить к отчету анализ частей речи")
-    ] = False,
+@app.command(name="stats")
+def stats_cli(
+    filepath: pathlib.Path = typer.Argument(..., exists=True),
+    output: pathlib.Path = typer.Option(None, "--output"),
+    pos: bool = typer.Option(False, "--pos")
 ):
-    """Статистика по текстовому файлу.
+    text = filepath.read_text(encoding='utf-8')
+    results = use_cases.stats(text, pos) if pos else use_cases.stats(text)
+        
+    if output:
+        with output.open('w', encoding='utf-8') as f:
+            json.dump(results, f, ensure_ascii=False, indent=4)
+            f.flush() 
+    else:
+        render_stats(results)
 
-    Возможности:
-    - подсчёт абзацев, предложений, слов,
-    - количество и процент символов по типам,
-    - опционально, статистика по частям речи.
-
-    Два формата вывода:
-    - форматированный консольный вывод,
-    - неформатированный вывод в файл.
-    """
-
-    text = input.read_text(encoding="utf-8")
-    result = use_cases.stats(text)
-
-    print(result)
-
-
-@app.command()
-def search(
-    pattern: Annotated[str, typer.Argument(help="Строка или регулярное выражение")],
-    input: Annotated[
-        list[pathlib.Path],
-        typer.Argument(
-            help="Файл(ы) или директория для поиска", exists=True, readable=True
-        ),
-    ],
-    regex: Annotated[
-        bool, typer.Option(help="Искать по регулярному выражению")
-    ] = False,
-    rich: Annotated[
-        bool, typer.Option(help="Использовать форматированный вывод")
-    ] = False,
+@app.command(name="search")
+def search_cli(
+    query: str, 
+    filepath: pathlib.Path = typer.Argument(..., exists=True), 
+    regex: bool = typer.Option(False, "--regex")
 ):
-    """Текстовый поиск по файлам или директории.
-
-    Возможности:
-    - вывод совпадений по релевантным файлам с указанием местоположений,
-    - поиск по обычной строке либо регулярному выражению,
-    - опционально, режим форматированного вывода
-    """
-
-    try:
-        files_paths = get_files_from_path_arguments(*input)
-
-        results = []
-        for path in files_paths:
-            filename = str(path.resolve())
-            result = use_cases.search(pattern, path, regex)
-            results.append((filename, result))
-
-        print(results)
-
-    except Exception as exc:
-        print(exc)
-
-
-@app.command("word-cloud")
-def word_cloud(
-    input: Annotated[
-        pathlib.Path,
-        typer.Argument(help="Исходный текстовый файл", exists=True, readable=True),
-    ],
-    output: pathlib.Path | None = pathlib.Path("/") / f"{strftime('%H_%M_$S', localtime())}_output.png",
-    preprocess_mode: Literal["basic", "stemming", "lemmatization"] = "stemming",
-):
-    """Построение облака важных слов.
-
-    Построение облака важных слов
-
-    Возможности:
-    - сохранение результата (изображения) в файл
-    - три уровня предобработки (базовый, стемминг, лемматизация).
-    """
-
-    text = input.read_text(encoding="utf-8")
-    result = use_cases.word_cloud(text, preprocess_mode)
-
-    print(result)
-
-
+    results = use_cases.search(query, filepath, regex)
+    sys.stdout.write(str(results) + "\n")
+    sys.stdout.flush()
 
 @app.command(name="top-words")
-def top_words(
-    input: Annotated[
-        pathlib.Path,
-        typer.Argument(help="Исходный текстовый файл", exists=True, readable=True),
-    ],
-    output: pathlib.Path | None = None,
-    normalize_mode: Literal["stemming", "lemmatization"] = "stemming",
-    pos: list[str] = ["__all__"],
+def top_words_cli(
+    filepath: pathlib.Path = typer.Argument(..., exists=True),
+    limit: int = typer.Option(10, "--limit"),
+    lemmatization: bool = typer.Option(False, "--lemmatization"),
+    stemming: bool = typer.Option(False, "--stemming"),
+    pos_filter: str = typer.Option(None, "--pos-filter", help="Список POS через запятую, например: NOUN,VERB")
 ):
-    """Подсчет топ-N-важных слов.
+    text = filepath.read_text(encoding='utf-8')
+    relevant_pos = [p.strip().upper() for p in pos_filter.split(",")] if pos_filter else None
+    results = use_cases.get_top_words(
+        text, 
+        limit=limit, 
+        use_lemmas=lemmatization, 
+        use_stemming=stemming,
+        relevant_pos=relevant_pos
+    )
+    
+    for word, count in results:
+        typer.echo(f"{word}: {count}")
 
-    Подсчет топ-N-важных слов
-
-    Возможности:
-    - указание N слов,
-    - фильтр по POS-тегам,
-    - базовая предобработка (фильтр по стоп-словам, токенизация),
-    - два типа нормализации (стемминг, лемматизация),
-    - запись результатов в файл.
-
-    """
-
-    text = input.read_text(encoding="utf-8")
-    result = use_cases.top_words(text, normalize_mode, pos)
-
-    print(result)
-
+if __name__ == "__main__":
+    app()

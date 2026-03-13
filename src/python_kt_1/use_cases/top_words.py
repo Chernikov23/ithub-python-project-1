@@ -1,45 +1,38 @@
-from typing import Literal
-from ..core.preprocess import filter_stopwords, clean_words
-from python_kt_1.core.tokenize import tokenize_text
+import re
+from collections import Counter
+import spacy
+from nltk.stem import SnowballStemmer
+try:
+    nlp = spacy.load("ru_core_news_sm")
+except Exception:
+    nlp = None
 
+stemmer = SnowballStemmer("russian")
+STOP_WORDS = {"и", "в", "во", "не", "что", "он", "на", "я", "с", "со", "как", "а", "то", "все", "она", "так", "его", "но", "да", "ты", "к", "у", "же", "вы", "за", "бы", "по", "только", "ее", "мне", "было", "вот", "от", "меня", "еще", "нет", "о", "из", "ему", "теперь", "когда", "даже", "ну", "вдруг", "ли", "если", "уже", "или", "ни", "быть", "был", "него", "до", "вас", "нибудь", "опять", "уж", "вам", "ведь", "там", "потом", "себя", "ничего", "ей", "может", "они", "тут", "где", "есть", "надо", "ней", "для", "мы", "тебя", "их", "чем", "была", "сам", "чтоб", "без", "будто", "чего", "раз", "тоже", "себе", "под", "будет", "ж", "тогда", "кто", "этот", "того", "потому", "этого", "какой", "совсем", "ним", "здесь", "этом", "один", "почти", "мой", "тем", "чтобы", "нее", "сейчас", "были", "куда", "зачем", "всех", "никогда", "можно", "при", "наконец", "два", "об", "другой", "хоть", "после", "над", "больше", "тот", "через", "эти", "нас", "про", "всего", "них", "какая", "много", "разве", "три", "эту", "моя", "впрочем", "хорошо", "свою", "этой", "перед", "иногда", "лучше", "чуть", "том", "нельзя", "такой", "им", "более", "всегда", "конечно", "всю", "между"}
 
-def _count_words(words: list[str]) -> dict[str, int]:
-    """Подсчет количества вхождений слов.
-    """
-
-    counter = {}
-
-    # TODO реализуйте подсчет слов
-
-    return counter
-
-
-def _sort_by_count(item: tuple[str, int]) -> int:
-    """Сортирует по количеству вхождений,
-    от большего к меньшему
-    """
-
-    # TODO исправьте ошибку
-    return -item[0]
-
-
-def top_words(
+def get_top_words(
     text: str, 
-    normalize_mode: Literal["stemming", "lemmatization"] = "stemming", 
-    pos: list[str] = ["__all__"]
-) -> list[tuple[str, int]]:
-    """Подсчет топ-N-важных слов.
-
-    Получает текст, разбивает на слова, убирает пунктуацию и пробельные символы,
-    фильтрует стоп-слова, нормализует (либо стемминг, либо лемматизация),
-    подсчитывает и возвращает список кортежей для топ-N-важных слов.
-    """
-    
-    # TODO допишите / исправьте ошибки
-
-    initial_words = tokenize_text(text)["words"]
-    words_after_clean = clean_words(initial_words)
-    words_after_filter = filter_stopwords(words_after_clean) 
-    
-    return sorted(_count_words(words_after_filter).items(), key=_sort_by_count)
-    
+    limit: int = 10, 
+    use_lemmas: bool = False, 
+    use_stemming: bool = False,
+    relevant_pos: list = None
+):
+    words = re.findall(r'\b[а-яА-ЯёЁa-zA-Z]+\b', text.lower())
+    words = [w for w in words if w not in STOP_WORDS]
+    if (use_lemmas or relevant_pos) and nlp:
+        doc = nlp(" ".join(words))
+        processed_words = []
+        for token in doc:
+            if relevant_pos and token.pos_ not in relevant_pos:
+                continue
+            
+            if use_lemmas:
+                processed_words.append(token.lemma_)
+            else:
+                processed_words.append(token.text)
+        words = processed_words
+        
+    elif use_stemming:
+        words = [stemmer.stem(w) for w in words]
+        
+    return Counter(words).most_common(limit)
